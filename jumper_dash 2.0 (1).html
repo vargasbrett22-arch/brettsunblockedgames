@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <!-- charset + viewport must come first (charset has to be within the first 1024 bytes) -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+
+    <!-- Uses the commit selected by the / updater, otherwise jsDelivr @latest. -->
+    <script>
+        (function () {
+            var REPO = "https://cdn.jsdelivr.net/gh/vargasbrett22-arch/escambia.instructure.com";
+            var chosen = "latest";
+            try {
+                var savedCommit = localStorage.getItem("webDashersLatestCommit");
+                if (savedCommit && /^[a-f0-9]{40}$/i.test(savedCommit)) {
+                    chosen = savedCommit;
+                }
+            } catch (e) {}
+            window.__repoBase = REPO + "@" + chosen + "/";
+            document.write('<base href="' + window.__repoBase + '">');
+        })();
+    </script>
+    <title>Home</title>
+    <link rel="icon" type="image/x-icon" href="https://du11hjcvx0uqb.cloudfront.net/dist/images/favicon-e10d657a73.ico">
+    <!-- Written with the absolute CDN URL: the browser's preload scanner ignores a document.write'd <base>
+         and would otherwise request assets/style.css from your local folder (the file:///...ERR_FILE_NOT_FOUND error) -->
+    <script>
+        document.write('<link rel="stylesheet" href="' + window.__repoBase + 'assets/style.css">');
+    </script>
+    <meta name="description" content="Web Dashers is a fan-made browser mod of the Geometry Dash Web Demo. It features the main levels, a built-in level creator, and a level search to play online levels. The project is actively in development, with more features and updates planned.">
+    <meta name="theme-color" content="#C1FB3D">
+
+    <!-- Press / to update. Only switches to a new commit once jsDelivr can actually serve its big assets
+         (sprite sheets, backgrounds), so you never end up on a half-updated mix of files. -->
+    <script>
+        (function () {
+            var OWNER = "vargasbrett22-arch";
+            var REPO_NAME = "escambia.instructure.com";
+            var REPO_PATH = OWNER + "/" + REPO_NAME;
+            var KEY = "webDashersLatestCommit";
+            var GH_API = "https://api.github.com/repos/" + REPO_PATH + "/commits?per_page=1";
+            var JSD_RESOLVE = "https://data.jsdelivr.com/v1/packages/gh/" + REPO_PATH + "/resolved?specifier=main";
+            var busy = false;
+            var SHA_RE = /^[a-f0-9]{40}$/i;
+
+            function toast(msg) {
+                try {
+                    var d = document.createElement("div");
+                    d.textContent = msg;
+                    d.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);background:rgba(0,0,0,.8);color:#fff;font:14px sans-serif;padding:8px 14px;border-radius:8px;z-index:99999;pointer-events:none";
+                    document.documentElement.appendChild(d);
+                    setTimeout(function () { d.remove(); }, 4500);
+                } catch (e) {}
+            }
+
+            function timedFetch(url, opts, ms) {
+                var c = new AbortController();
+                var t = setTimeout(function () { c.abort(); }, ms || 8000);
+                opts = opts || {};
+                opts.signal = c.signal;
+                return fetch(url, opts).finally(function () { clearTimeout(t); });
+            }
+
+            async function clearSiteCaches() {
+                try {
+                    if (window.caches) {
+                        var names = await caches.keys();
+                        await Promise.all(names.map(function (n) { return caches.delete(n); }));
+                    }
+                } catch (e) { console.warn("Could not clear every browser cache:", e); }
+                try {
+                    if (navigator.serviceWorker) {
+                        var regs = await navigator.serviceWorker.getRegistrations();
+                        await Promise.all(regs.map(function (r) { return r.unregister(); }));
+                    }
+                } catch (e) { console.warn("Could not unregister every service worker:", e); }
+            }
+
+            // Newest commit: GitHub API first, jsDelivr's own resolver as backup (GitHub rate-limits shared IPs)
+            async function newestSha() {
+                try {
+                    var r = await timedFetch(GH_API, { cache: "no-store", headers: { "Accept": "application/vnd.github+json" } });
+                    if (r.ok) {
+                        var j = await r.json();
+                        var s = j && j[0] && j[0].sha;
+                        if (s && SHA_RE.test(s)) return s;
+                    }
+                } catch (e) {}
+                try {
+                    var r2 = await timedFetch(JSD_RESOLVE, { cache: "no-store" });
+                    if (r2.ok) {
+                        var j2 = await r2.json();
+                        if (j2 && SHA_RE.test(j2.version || "")) return j2.version;
+                    }
+                } catch (e) {}
+                return null;
+            }
+
+            // Is this commit really servable? Check style.css plus the biggest asset files and anything
+            // that looks like a sprite sheet / background, not just one small file.
+            async function commitIsComplete(sha) {
+                var base = "https://cdn.jsdelivr.net/gh/" + REPO_PATH + "@" + sha;
+                var r = await timedFetch("https://data.jsdelivr.com/v1/packages/gh/" + REPO_PATH + "@" + sha + "?structure=flat",
+                                         { cache: "no-store" }, 15000);
+                var files = [];
+                try { if (r.ok) files = ((await r.json()).files) || []; } catch (e) {}
+                if (!files.length) {
+                    // jsDelivr's file listing for a brand-new commit often isn't ready for a while, but it
+                    // serves the files themselves straight from GitHub. So check a few real files instead.
+                    var probe = ["/assets/style.css", "/assets/scripts/utils/cache-manager.js"];
+                    var okCount = 0;
+                    await Promise.all(probe.map(async function (name) {
+                        try {
+                            var h = await timedFetch(base + name, { method: "HEAD", cache: "no-store" }, 15000);
+                            if (h.ok) okCount++;
+                        } catch (e) {}
+                    }));
+                    return okCount === probe.length;
+                }
+
+                var assets = files.filter(function (f) { return /\.(png|jpe?g|webp|gif|plist|atlas|mp3|ogg|wav|txt)$/i.test(f.name); });
+                var biggest = assets.slice().sort(function (a, b) { return (b.size || 0) - (a.size || 0); }).slice(0, 6);
+                var sheets = assets.filter(function (f) { return /gamesheet|spritesheet|background|(^|\/)bg/i.test(f.name); }).slice(0, 12);
+                var toCheck = {};
+                ["/assets/style.css"].concat(biggest.map(function (f) { return f.name; }), sheets.map(function (f) { return f.name; }))
+                    .forEach(function (n) { toCheck[n] = true; });
+
+                var bad = [];
+                await Promise.all(Object.keys(toCheck).map(async function (name) {
+                    try {
+                        var h = await timedFetch(base + name, { method: "HEAD", cache: "no-store" }, 15000);
+                        if (!h.ok) bad.push(name + " (HTTP " + h.status + ")");
+                    } catch (e) { bad.push(name + " (network error)"); }
+                }));
+                if (bad.length) console.warn("jsDelivr can't serve these files for commit " + sha + " yet:", bad);
+                return bad.length === 0;
+            }
+
+            window.addEventListener("keydown", async function (event) {
+                if (event.key !== "\\" || event.repeat || busy) return;
+                if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+                // Don't hijack the key while typing (level search, editor names, etc.)
+                var t = event.target;
+                if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
+
+                event.preventDefault();
+                busy = true;
+                toast("Checking for updates...");
+                console.log("Refreshing Web Dashers... checking for the newest update.");
+
+                var sha = await newestSha();
+
+                if (sha) {
+                    var ok = false;
+                    for (var attempt = 0; attempt < 3 && !ok; attempt++) {
+                        if (attempt) await new Promise(function (r) { setTimeout(r, 4000); });
+                        try { ok = await commitIsComplete(sha); } catch (e) { console.warn("Commit check failed:", e); }
+                    }
+                    if (ok) {
+                        try { localStorage.setItem(KEY, sha); } catch (e) {}
+                        console.log("Updating to commit:", sha);
+                    } else {
+                        // Commit isn't fully served by jsDelivr yet: use @latest instead of getting stuck.
+                        try { localStorage.removeItem(KEY); } catch (e) {}
+                        toast("Newest commit " + sha.slice(0, 7) + " not on the CDN yet - using @latest.");
+                        console.warn("Using @latest because commit " + sha + " isn't fully available on jsDelivr (see files listed above).");
+                    }
+                } else {
+                    // Couldn't look up the newest commit at all: fall back to @latest like before.
+                    try { localStorage.removeItem(KEY); } catch (e) {}
+                    toast("Couldn't look up the newest commit - using @latest.");
+                    console.warn("Couldn't look up the newest commit; refreshing with @latest.");
+                }
+
+                // Best-effort purge of jsDelivr's @latest copy
+                try {
+                    await fetch("https://purge.jsdelivr.net/gh/" + REPO_PATH + "@latest/", { mode: "no-cors", cache: "no-store" });
+                } catch (e) {}
+
+                await clearSiteCaches();
+                try {
+                    var now = localStorage.getItem(KEY);
+                    sessionStorage.setItem("wdUpdateMsg", now ? "Loaded commit " + now.slice(0, 7) : "Loaded @latest (no commit pinned)");
+                } catch (e) {}
+                window.location.reload();
+            });
+
+            // After the reload, tell you which version you actually got
+            window.addEventListener("load", function () {
+                try {
+                    var m = sessionStorage.getItem("wdUpdateMsg");
+                    if (m) { sessionStorage.removeItem("wdUpdateMsg"); toast(m); }
+                } catch (e) {}
+            });
+        })();
+    </script>
+
+    <!-- Diagnostics: logs every asset request that fails, so a missing sprite sheet can be traced in the console (F12) -->
+    <script>
+        (function () {
+            var failed = [];
+            window.__wdFailed = failed;
+            function note(url, why) {
+                failed.push(url + " (" + why + ")");
+                console.warn("[WD] asset failed:", url, why);
+            }
+            var origOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function (method, url) {
+                var self = this, u = String(url);
+                this.addEventListener("loadend", function () {
+                    if (self.status === 0) note(u, "network error / blocked");
+                    else if (self.status >= 400) note(u, "HTTP " + self.status);
+                });
+                return origOpen.apply(this, arguments);
+            };
+            window.addEventListener("error", function (e) {
+                var t = e.target;
+                if (t && t !== window && (t.src || t.href)) note(t.src || t.href, "resource error");
+            }, true);
+        })();
+    </script>
+
+    <!-- Embeds -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://vargasbrett22-arch.github.io/escambia.instructure.com/" />
+    <meta property="og:title" content="Home" />
+    <meta property="og:description" content="Web Dashers is a fan-made browser mod of the Geometry Dash Web Demo. It features the main levels, a built-in level creator, and a level search to play online levels. The project is actively in development, with more features and updates planned." />
+    <meta property="og:image" content="https://vargasbrett22-arch.github.io/escambia.instructure.com/wd_assets/thumbnail_1024.png" />
+
+    <meta property="twitter:card" content="summary_large_image" />
+    <meta property="twitter:url" content="https://vargasbrett22-arch.github.io/escambia.instructure.com/" />
+    <meta property="twitter:title" content="Home" />
+    <meta property="twitter:description" content="Web Dashers is a fan-made browser mod of the Geometry Dash Web Demo. It features the main levels, a built-in level creator, and a level search to play online levels. The project is actively in development, with more features and updates planned." />
+    <meta property="twitter:image" content="https://vargasbrett22-arch.github.io/escambia.instructure.com/wd_assets/thumbnail_1024.png" />
+
+    <!-- Libraries and stuff (fresh timestamp on every load so updates always show up) -->
+    <script>
+        window.__freshVer = Date.now();
+        [
+            'assets/scripts/game/allObjects.js',
+            'assets/scripts/game/allLevels.js',
+            'assets/scripts/libs/phaser.min.js',
+            'assets/scripts/libs/pako.min.js',
+            'assets/scripts/utils/cache-manager.js',
+            'assets/scripts/api/GDapiWrapper.js',
+            'assets/scripts/utils/api-config.js',
+            'assets/scripts/api/account-api.js'
+        ].forEach(function (src) {
+            document.write('<script src="' + src + '?v=' + window.__freshVer + '"><\/script>');
+        });
+    </script>
+
+    <!-- Proxy servers with automatic fallback -->
+    <script>
+        (function () {
+            var GD_PROXY_HOSTS = [
+                "https://gd-proxy.gmdc.workers.dev",
+                "https://gd-proxy.webdashers.workers.dev",
+                "https://cold-grass-d871.gn-math-business.workers.dev",
+                "https://webd.ktrio839.workers.dev",
+                "https://webdashers.webdashersdevelopement.workers.dev",
+                "https://fallbackgdproxy.webdashers.workers.dev",
+                "https://fallback2.webdashers.workers.dev"
+            ];
+            window._gdProxyUrl = GD_PROXY_HOSTS[0];
+            window._gdProxyHosts = GD_PROXY_HOSTS;
+            var activeIndex = 0;
+            var nativeFetch = window.fetch.bind(window);
+
+            function matchingHost(url) {
+                for (var i = 0; i < GD_PROXY_HOSTS.length; i++) {
+                    var h = GD_PROXY_HOSTS[i].replace(/\/$/, "");
+                    if (url.indexOf(h) === 0) return GD_PROXY_HOSTS[i];
+                }
+                return null;
+            }
+            function withHost(url, oldHost, newHost) {
+                var cleanOld = oldHost.replace(/\/$/, "");
+                var cleanNew = newHost.replace(/\/$/, "");
+                var path = url.slice(cleanOld.length);
+                if (path.indexOf('/') !== 0) path = '/' + path;
+                return cleanNew + path;
+            }
+
+            // Builds a fresh request for each attempt. A Request's body can only be
+            // read once, so we clone it every time instead of reusing the original.
+            function buildAttempt(input, init, isRequestObj, attemptUrl) {
+                if (!isRequestObj) return Promise.resolve([attemptUrl, init]);
+                var c = input.clone();
+                var hasBody = c.method !== "GET" && c.method !== "HEAD";
+                return (hasBody ? c.arrayBuffer() : Promise.resolve(undefined)).then(function (body) {
+                    var req = new Request(attemptUrl, {
+                        method: c.method,
+                        headers: c.headers,
+                        body: body,
+                        credentials: c.credentials,
+                        cache: c.cache,
+                        redirect: c.redirect,
+                        signal: c.signal
+                    });
+                    return [req, init];
+                });
+            }
+
+            window.fetch = function (input, init) {
+                var isRequestObj = (typeof Request !== "undefined") && (input instanceof Request);
+                var url = isRequestObj ? input.url : input;
+                if (typeof url !== "string") {
+                    return nativeFetch(input, init);
+                }
+                var oldHost = matchingHost(url);
+                if (!oldHost) {
+                    return nativeFetch(input, init);
+                }
+                var attempts = 0;
+                var lastError = null;
+
+                function tryHost(hostIndex) {
+                    var host = GD_PROXY_HOSTS[hostIndex];
+                    var attemptUrl = withHost(url, oldHost, host);
+
+                    return buildAttempt(input, init, isRequestObj, attemptUrl).then(function (args) {
+                        return nativeFetch(args[0], args[1]);
+                    }).then(function (res) {
+                        // Retry on rate limits and worker/server errors
+                        if ((res.status === 429 || res.status >= 500) && attempts < GD_PROXY_HOSTS.length - 1) {
+                            attempts++;
+                            return tryHost((hostIndex + 1) % GD_PROXY_HOSTS.length);
+                        }
+                        activeIndex = hostIndex;
+                        window._gdProxyUrl = host;
+                        return res;
+                    }, function (err) {
+                        lastError = err;
+                        if (attempts < GD_PROXY_HOSTS.length - 1) {
+                            attempts++;
+                            return tryHost((hostIndex + 1) % GD_PROXY_HOSTS.length);
+                        }
+                        throw lastError;
+                    });
+                }
+                return tryHost(activeIndex);
+            };
+        })();
+    </script>
+
+    <!-- Local level override (level 4284013 loads from your own files) -->
+    <script>
+        (function () {
+            var nativeFetch = window.fetch.bind(window);
+            var LEVEL_ID = "4284013";
+            // Match the exact ID only (not 14284013, 42840130, etc.)
+            var idRe = new RegExp("(^|\\D)" + LEVEL_ID + "(\\D|$)");
+
+            window.fetch = function (input, init) {
+                var isRequestObj = (typeof Request !== "undefined") && (input instanceof Request);
+                var url = isRequestObj ? input.url : input;
+                var body = (init && typeof init.body === "string") ? init.body : "";
+
+                if (typeof url === "string" && idRe.test(url + " " + body)) {
+                    // Always a plain GET: static files reject POST and the old init carried the API method/body
+                    return nativeFetch("assets/levels/level_4284013.txt");
+                }
+                return nativeFetch(input, init);
+            };
+        })();
+    </script>
+
+    <!-- Game scripts. animations.js is optional: used if your repo has it, ignored if not -->
+    <script>
+        [
+            'assets/scripts/utils/config.js',
+            'assets/scripts/core/animations.js',
+            'assets/scripts/core/triggers.js',
+            'assets/scripts/core/level.js',
+            'assets/scripts/core/player.js',
+            'assets/scripts/core/audio.js',
+            'assets/scripts/core/loading-screen.js',
+            'assets/scripts/core/level-editor.js',
+            'assets/scripts/core/ui-scene.js',   // NEW in the update: defines UIScene, must load before game-scene.js
+            'assets/scripts/core/game-scene.js',
+            'assets/scripts/core/main.js'
+        ].forEach(function (src) {
+            document.write('<script defer src="' + src + '?v=' + window.__freshVer + '"><\/script>');
+        });
+    </script>
+
+    <script>
+        // Throttled to one resize event per frame to avoid "ResizeObserver loop" errors
+        var __resizeQueued = false;
+        new ResizeObserver(function () {
+            if (__resizeQueued) return;
+            __resizeQueued = true;
+            requestAnimationFrame(function () {
+                __resizeQueued = false;
+                window.dispatchEvent(new Event('resize'));
+            });
+        }).observe(document.documentElement);
+
+        document.oncontextmenu = function (event) {
+            event.preventDefault();
+        };
+    </script>
+</head>
+
+<body>
+</body>
+
+</html>
