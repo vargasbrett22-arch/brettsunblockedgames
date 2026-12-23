@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LIMBO - FOCUS</title>
+    <!-- Dynamic Favicon Link -->
+    <link id="favicon" rel="icon" type="image/x-icon" href="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/favicon.ico">
+    <style>
+        :root {
+            --cf-orange: #f38020;
+            --bg-dark: #050505;
+            --target-glow: #00ff00; 
+            --sidebar-width: 240px;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+            flex-direction: row;
+        }
+
+        #main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        #difficulty-icon-display {
+            width: 80px;
+            height: 80px;
+            margin-bottom: 20px;
+            cursor: pointer;
+            transition: transform 0.2s ease;
+        }
+
+        #difficulty-icon-display:hover { transform: scale(1.1); }
+
+        #side-menu {
+            width: var(--sidebar-width);
+            background: rgba(15, 15, 15, 0.95);
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            display: flex;
+            flex-direction: column;
+            padding: 20px 15px;
+            z-index: 1000;
+            position: relative;
+            transition: margin-right 0.3s ease;
+        }
+
+        #side-menu.collapsed {
+            margin-right: calc(-1 * var(--sidebar-width));
+        }
+
+        #collapse-btn {
+            position: absolute;
+            left: -30px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(15, 15, 15, 0.95);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-right: none;
+            color: white;
+            width: 30px;
+            height: 60px;
+            cursor: pointer;
+            border-radius: 8px 0 0 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .menu-header {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: rgba(255, 255, 255, 0.4);
+            margin-bottom: 10px;
+            padding-left: 10px;
+            font-weight: bold;
+        }
+
+        .menu-header:not(:first-child) { margin-top: 20px; }
+
+        .diff-option, .utility-btn {
+            width: 100%;
+            padding: 10px 15px;
+            margin-bottom: 12px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 600;
+            text-align: left;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            background: rgba(255, 255, 255, 0.02);
+            color: rgba(255, 255, 255, 0.7);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .utility-btn { background: rgba(255, 255, 255, 0.1); justify-content: center; font-size: 14px; }
+
+        .diff-option img { width: 28px; height: 28px; object-fit: contain; }
+        .diff-option.active {
+            background: var(--cf-orange);
+            color: white;
+            box-shadow: 0 4px 15px rgba(243, 128, 32, 0.4);
+        }
+
+        #game-wrapper {
+            position: relative;
+            width: 85%;
+            max-width: 800px;
+            aspect-ratio: 16 / 9;
+            background-color: #000;
+            border: 4px solid #111;
+            overflow: hidden;
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        #game-wrapper:fullscreen {
+            width: 100vw;
+            height: 100vh;
+            max-width: none;
+            border: none;
+            border-radius: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #game-wrapper.fake-fullscreen {
+            position: fixed !important;
+            top: 0 !important;
+            left: 0 !important;
+            width: 100vw !important;
+            height: 100vh !important;
+            max-width: none !important;
+            z-index: 99999 !important;
+            border: none !important;
+            border-radius: 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            background-color: #000 !important;
+        }
+
+        #bg-video {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            opacity: 0.3;
+        }
+
+        .key-container {
+            position: absolute;
+            width: 54px; 
+            height: 54px;
+            transform: translate(-50%, -50%);
+            z-index: 10;
+            pointer-events: none;
+            will-change: left, top, transform;
+            transition: transform 0.3s ease;
+        }
+
+        .key-img {
+            width: 100%;
+            height: 100%;
+            user-select: none;
+            filter: brightness(1.2);
+            transition: transform 0.25s ease-in-out, filter 0.2s ease;
+        }
+
+        .key-container.hidden-ghost { opacity: 0 !important; }
+        .key-container.mini { width: 28px; height: 28px; }
+        .key-container.micro { width: 16px; height: 16px; }
+
+        /* OP Admin Giant Mutation Handling */
+        .key-container.giant-key {
+            width: 110px !important;
+            height: 110px !important;
+            z-index: 150 !important;
+        }
+
+        /* OP Admin / Troll Flooding Face Animation - Floats UP */
+        @keyframes fly-up-flood {
+            0% {
+                bottom: -120px;
+                transform: translateX(0) rotate(0deg);
+                opacity: 0;
+            }
+            15% {
+                opacity: 0.85;
+            }
+            85% {
+                opacity: 0.85;
+            }
+            100% {
+                bottom: calc(100% + 120px);
+                transform: translateX(var(--x-end)) rotate(360deg);
+                opacity: 0;
+            }
+        }
+
+        .flooding-face {
+            position: absolute;
+            pointer-events: none;
+            z-index: 90;
+            animation: fly-up-flood 4s linear forwards;
+        }
+
+        .key-container.glow-target .key-img {
+            filter: brightness(3) drop-shadow(0 0 10px var(--target-glow)) !important;
+            z-index: 25;
+        }
+
+        .key-container.correct .key-img { filter: brightness(2) drop-shadow(0 0 15px #00ff00) !important; }
+        .key-container.wrong .key-img { filter: grayscale(1) brightness(0.5) !important; }
+        
+        #achievement-popup {
+            position: absolute;
+            top: -200px; 
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 200;
+            width: 350px;
+            transition: top 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        #achievement-popup.show { top: 20px; }
+
+        #ui-layer {
+            margin-top: 30px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+
+        #focus-btn {
+            background-color: var(--cf-orange);
+            color: white;
+            border: none;
+            padding: 15px 80px;
+            font-size: 28px;
+            font-weight: 900;
+            letter-spacing: 8px;
+            border-radius: 12px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #d9731c;
+            text-transform: uppercase;
+        }
+
+        #focus-btn:disabled {
+            background-color: #222;
+            color: #444;
+            box-shadow: none;
+            cursor: default;
+        }
+
+        #status {
+            margin-top: 15px;
+            font-size: 16px;
+            font-weight: bold;
+            color: rgba(255, 255, 255, 0.6);
+            height: 24px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        #sandbox-controls {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 15px;
+            display: none;
+            flex-direction: column;
+            gap: 15px;
+            align-items: center;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .sandbox-row { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; justify-content: center; }
+        .control-group { display: flex; flex-direction: column; gap: 5px; min-width: 150px; }
+        .control-label { font-size: 11px; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); font-weight: bold; }
+        input[type="range"] { cursor: pointer; width: 150px; }
+
+        #admin-panel {
+            position: fixed;
+            top: 50%; left: 50%; transform: translate(-50%, -50%);
+            width: 300px;
+            background: #111;
+            border: 2px solid var(--cf-orange);
+            border-radius: 15px;
+            padding: 20px;
+            z-index: 5000;
+            display: none;
+            flex-direction: column;
+            gap: 15px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8);
+        }
+
+        #admin-panel h2 { margin: 0; font-size: 18px; color: var(--cf-orange); text-align: center; text-transform: uppercase; }
+        .admin-btn { background: #222; border: 1px solid #444; color: white; padding: 10px; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .admin-btn.op-btn { border-color: #ff0055; color: #ff0055; background: rgba(255, 0, 85, 0.05); }
+        .admin-btn.op-btn.active { background: #ff0055; color: white; }
+        #close-admin { margin-top: 10px; background: transparent; border: none; color: #666; cursor: pointer; text-decoration: underline; }
+    </style>
+</head>
+<body>
+
+    <div id="admin-panel">
+        <h2>Admin Panel</h2>
+        <button class="admin-btn op-btn" id="op-admin-toggle" onclick="triggerOpAdminEvent()">OP ADMIN EVENT: OFF</button>
+        <button class="admin-btn" onclick="toggleGhostMode()">Ghost Mode: <span id="ghost-status-admin">ON</span></button>
+        <button class="admin-btn" onclick="forceGhostNextRound()">Force Next Round Ghost: <span id="force-status-admin">OFF</span></button>
+        <button class="admin-btn" onclick="forceTrollNextRound()">Force Next Round Troll: <span id="force-troll-status-admin">OFF</span></button>
+        <button id="close-admin" onclick="hideAdmin()">Close Admin</button>
+    </div>
+
+    <div id="main-content">
+        <img id="difficulty-icon-display" src="https://geometrydash.com/favicon.ico" alt="Difficulty" onclick="handleIconClick()">
+        <div id="game-wrapper">
+            <video id="bg-video" loop muted playsinline>
+                <source src="https://raw.githubusercontent.com/lasokar/LimboKeys/main/assets/media/GameBG.mp4" type="video/mp4">
+            </video>
+            <div id="achievement-popup">
+                <img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/limbo%20idiot%20adhivment.png" style="width:100%">
+            </div>
+        </div>
+        <div id="ui-layer">
+            <button id="focus-btn" onclick="startSequence()">FOCUS</button>
+            <div id="status">Ready</div>
+            
+            <div id="sandbox-controls">
+                <div class="sandbox-row">
+                    <div class="control-group">
+                        <span class="control-label">Total Keys: <span id="key-val">20</span></span>
+                        <input type="range" id="key-slider" min="1" max="100" value="20" oninput="updateSandboxSettings()">
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Keys to Find: <span id="target-val">1</span></span>
+                        <input type="range" id="target-slider" min="1" max="100" value="1" oninput="updateSandboxSettings()">
+                    </div>
+                    <div class="control-group">
+                        <span class="control-label">Shuffle Speed: <span id="speed-val">300ms</span></span>
+                        <input type="range" id="speed-slider" min="50" max="1000" step="50" value="300" oninput="updateSandboxSettings()">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="side-menu">
+        <button id="collapse-btn" onclick="toggleSidebar()">❯</button>
+        <div class="menu-header">Options</div>
+        <button class="utility-btn" onclick="toggleFullscreen()">Fullscreen</button>
+        <button class="utility-btn" id="overcloak-btn" onclick="triggerOvercloak()">Overcloak</button>
+        <div class="menu-header">Difficulty</div>
+        <button class="diff-option" id="opt-Auto" onclick="setDifficulty('Auto')"><span>Auto</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Automatic.webp"></button>
+        <button class="diff-option" id="opt-Easy" onclick="setDifficulty('Easy')"><span>Easy</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Easy.webp"></button>
+        <button class="diff-option active" id="opt-Normal" onclick="setDifficulty('Normal')"><span>Normal</span><img src="https://geometrydash.com/favicon.ico"></button>
+        <button class="diff-option" id="opt-Easy Demon" onclick="setDifficulty('Easy Demon')"><span>Easy Demon</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Easy_Demon.webp"></button>
+        <button class="diff-option" id="opt-Extreme Demon" onclick="setDifficulty('Extreme Demon')"><span>Extreme Demon</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/ExtremeDemon.webp"></button>
+        <button class="diff-option" id="opt-Ultimate Demon" onclick="setDifficulty('Ultimate Demon')"><span>Ultimate Demon</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/image589656535.png"></button>
+        <button class="diff-option" id="opt-Sandbox" onclick="setDifficulty('Sandbox')"><span>Sandbox</span><img src="https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/OIP.webp"></button>
+    </div>
+
+    <script>
+        let isOvercloaked = false;
+
+        function updateFavicon() {
+            const link = document.getElementById('favicon');
+            if (isOvercloaked) {
+                link.href = 'https://du11hjcvx0uqb.cloudfront.net/dist/images/favicon-e10d657a73.ico';
+                document.title = "ECPS CANVAS LOGIN PORTAL: Escambia County Public Schools";
+                return;
+            }
+            const favicons = [
+                'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/key4.ico',
+                'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/favicon.ico'
+            ];
+            const randomFav = favicons[Math.floor(Math.random() * favicons.length)];
+            link.href = randomFav;
+            document.title = "LIMBO - FOCUS";
+        }
+        updateFavicon();
+
+        function triggerOvercloak() {
+            isOvercloaked = !isOvercloaked;
+            const overcloakBtn = document.getElementById('overcloak-btn');
+            if (isOvercloaked) {
+                overcloakBtn.textContent = 'Uncloak';
+                overcloakBtn.style.backgroundColor = 'rgba(243, 128, 32, 0.2)';
+                overcloakBtn.style.border = '1px solid var(--cf-orange)';
+            } else {
+                overcloakBtn.textContent = 'Overcloak';
+                overcloakBtn.style.backgroundColor = 'rgba(255, 255, 255, 0.02)';
+                overcloakBtn.style.border = '1px solid rgba(255, 255, 255, 0.05)';
+            }
+            updateFavicon();
+        }
+
+        let lastButtonState = false;
+        let lastCircleButtonState = false;
+        let isFakeFullscreen = false;
+
+        function checkGamepad() {
+            const gamepads = navigator.getGamepads();
+            if (gamepads[0]) {
+                const gp = gamepads[0];
+                const xButtonPressed = gp.buttons[0].pressed;
+                const circleButtonPressed = gp.buttons[1].pressed;
+                
+                if (xButtonPressed && !lastButtonState) {
+                    if (!btn.disabled) startSequence();
+                }
+                lastButtonState = xButtonPressed;
+
+                if (circleButtonPressed && !lastCircleButtonState) {
+                    const adminPanel = document.getElementById('admin-panel');
+                    adminPanel.style.display = (adminPanel.style.display === 'flex') ? 'none' : 'flex';
+                }
+                lastCircleButtonState = circleButtonPressed;
+            }
+            requestAnimationFrame(checkGamepad);
+        }
+        requestAnimationFrame(checkGamepad);
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && isFakeFullscreen) {
+                document.getElementById('game-wrapper').classList.remove('fake-fullscreen');
+                isFakeFullscreen = false;
+            }
+            if ((e.key === 'c' || e.key === 'C') && !e.ctrlKey && !e.metaKey) {
+                e.preventDefault();
+                triggerOvercloak();
+            }
+            if (e.key === 'VolumeUp' || e.keyCode === 175 || e.key.length === 1 || e.key === 'Enter' || e.key === ' ') {
+                if (!btn.disabled) {
+                    e.preventDefault();
+                    startSequence();
+                }
+            }
+        });
+
+        const wrapper = document.getElementById('game-wrapper');
+        const statusText = document.getElementById('status');
+        const btn = document.getElementById('focus-btn');
+        const bgVideo = document.getElementById('bg-video');
+        const achievementPopup = document.getElementById('achievement-popup');
+        const sandboxPanel = document.getElementById('sandbox-controls');
+        const adminPanel = document.getElementById('admin-panel');
+        const diffDisplay = document.getElementById('difficulty-icon-display');
+        
+        let audio = null;
+        let failSfx = null;
+        let targetKeys = []; 
+        let foundCount = 0;
+        let gameActive = false;
+        let finishTriggered = false;
+        let rotationTriggered = false;
+        let middleRotationTriggered = false;
+        let middleRotationReset = false;
+        let shuffleInterval = null;
+        let rotationInterval = null;
+        let rotationAngle = 0;
+        
+        let ghostModeActive = true;
+        let forceGhostNext = false;
+        let forceTrollNext = false;
+        let isGhostRound = false;
+        let isTrollMode = false;
+        let iconClickCount = 0;
+        let iconClickTimer = null;
+        
+        // OP ADMIN STATE & FLOOD FIELDS
+        let opAdminActive = false;
+        let opAdminTimeout = null;
+        let floodingInterval = null;
+        let spamInterval = null;
+
+        let difficulty = 'Normal';
+        let keyCount = 8;
+        let targetKeyCount = 1;
+        let shuffleSpeed = 300;
+        let keys = [];
+
+        const keyBaseUrl = 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/';
+        const diffIcons = {
+            'Auto': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Automatic.webp',
+            'Easy': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Easy.webp',
+            'Normal': 'https://geometrydash.com/favicon.ico',
+            'Easy Demon': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/Easy_Demon.webp',
+            'Extreme Demon': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/ExtremeDemon.webp',
+            'Ultimate Demon': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/image589656535.png',
+            'Sandbox': 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/OIP.webp'
+        };
+        const glowColors = ['#ff0000', '#0000ff', '#00ff00', '#00ffff', '#ff8800', '#ff00ff', '#8800ff', '#ffff00'];
+        const defaultKey = 'key.png';
+
+        function handleIconClick() {
+            iconClickCount++;
+            clearTimeout(iconClickTimer);
+            iconClickTimer = setTimeout(() => { iconClickCount = 0; }, 1000);
+            if (iconClickCount === 3) { adminPanel.style.display = 'flex'; iconClickCount = 0; }
+        }
+
+        function hideAdmin() { adminPanel.style.display = 'none'; }
+        function toggleGhostMode() { ghostModeActive = !ghostModeActive; document.getElementById('ghost-status-admin').textContent = ghostModeActive ? 'ON' : 'OFF'; }
+        function forceGhostNextRound() { forceGhostNext = !forceGhostNext; document.getElementById('force-status-admin').textContent = forceGhostNext ? 'ON' : 'OFF'; }
+        function forceTrollNextRound() { forceTrollNext = !forceTrollNext; document.getElementById('force-troll-status-admin').textContent = forceTrollNext ? 'ON' : 'OFF'; }
+
+        // --- OP ADMIN FLOODING ANIMATION ---
+        function startFloodingFaces() {
+            stopFloodingFaces();
+            floodingInterval = setInterval(() => {
+                const isEventRunning = opAdminActive || isTrollMode;
+                if (!isEventRunning) {
+                    stopFloodingFaces();
+                    return;
+                }
+                const face = document.createElement('img');
+                face.src = diffIcons['Easy'];
+                face.className = 'flooding-face';
+                
+                // Position randomly across screen bottom, float upwards
+                face.style.left = Math.random() * 80 + '%';
+                face.style.setProperty('--x-end', (Math.random() * 300 - 150) + 'px');
+                face.style.animationDuration = (Math.random() * 1.5 + 1.5) + 's';
+                
+                const size = Math.random() * 60 + 50;
+                face.style.width = size + 'px';
+                face.style.height = size + 'px';
+                
+                wrapper.appendChild(face);
+                setTimeout(() => face.remove(), 4000);
+            }, 120);
+        }
+
+        function stopFloodingFaces() {
+            if (floodingInterval) {
+                clearInterval(floodingInterval);
+                floodingInterval = null;
+            }
+            document.querySelectorAll('.flooding-face').forEach(face => face.remove());
+        }
+
+        // --- OP ADMIN / TROLL IDIOT ACHIEVEMENT SPAMMING ---
+        function startIdiotSpamming() {
+            stopIdiotSpamming();
+            spamInterval = setInterval(() => {
+                const isEventRunning = opAdminActive || isTrollMode;
+                if (!isEventRunning) {
+                    stopIdiotSpamming();
+                    return;
+                }
+                const img = document.createElement('img');
+                img.src = 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/limbo%20idiot%20adhivment.png';
+                img.className = 'spam-achievement';
+                img.style.position = 'absolute';
+                img.style.width = '180px';
+                img.style.left = Math.random() * 70 + '%';
+                img.style.top = Math.random() * 70 + '%';
+                img.style.zIndex = '300';
+                img.style.pointerEvents = 'none';
+                img.style.opacity = '0.95';
+                img.style.transform = `rotate(${Math.random() * 40 - 20}deg) scale(${Math.random() * 0.4 + 0.8})`;
+                
+                wrapper.appendChild(img);
+
+                // Play the achievement sound effect alongside spam popups
+                if (failSfx) {
+                    const tempSfx = failSfx.cloneNode(true);
+                    tempSfx.volume = 0.35;
+                    tempSfx.play().catch(e => console.warn("Sound play blocked:", e));
+                }
+                
+                setTimeout(() => {
+                    img.style.transition = 'opacity 0.2s ease';
+                    img.style.opacity = '0';
+                    setTimeout(() => img.remove(), 200);
+                }, 600);
+            }, 150);
+        }
+
+        function stopIdiotSpamming() {
+            if (spamInterval) {
+                clearInterval(spamInterval);
+                spamInterval = null;
+            }
+            document.querySelectorAll('.spam-achievement').forEach(img => img.remove());
+        }
+
+        // --- OP ADMIN MODIFIER ENGINE ---
+        function triggerOpAdminEvent() {
+            const toggleBtn = document.getElementById('op-admin-toggle');
+            clearTimeout(opAdminTimeout);
+
+            if (!opAdminActive) {
+                opAdminActive = true;
+                toggleBtn.textContent = "OP ADMIN EVENT: ACTIVE";
+                toggleBtn.classList.add('active');
+                
+                difficulty = 'Sandbox';
+                keyCount = 20;
+                targetKeyCount = 1;
+                shuffleSpeed = 150;
+                updateUI();
+                
+                statusText.textContent = "OP ADMIN PRIMED! START FOCUS!";
+
+                opAdminTimeout = setTimeout(() => {
+                    disableOpAdminEvent();
+                }, 45000);
+            } else {
+                disableOpAdminEvent();
+            }
+        }
+
+        function disableOpAdminEvent() {
+            const toggleBtn = document.getElementById('op-admin-toggle');
+            opAdminActive = false;
+            toggleBtn.textContent = "OP ADMIN EVENT: OFF";
+            toggleBtn.classList.remove('active');
+            
+            stopFloodingFaces();
+            stopIdiotSpamming();
+            setDifficulty('Normal');
+        }
+
+        function toggleFullscreen() {
+            const elem = document.getElementById('game-wrapper');
+            if (isFakeFullscreen) {
+                elem.classList.remove('fake-fullscreen');
+                isFakeFullscreen = false;
+                return;
+            }
+            if (!document.fullscreenElement) {
+                try {
+                    if (elem.requestFullscreen) {
+                        elem.requestFullscreen().catch(() => {
+                            elem.classList.add('fake-fullscreen');
+                            isFakeFullscreen = true;
+                        });
+                    } else if (elem.webkitRequestFullscreen) {
+                        elem.webkitRequestFullscreen();
+                    } else {
+                        elem.classList.add('fake-fullscreen');
+                        isFakeFullscreen = true;
+                    }
+                } catch (e) {
+                    elem.classList.add('fake-fullscreen');
+                    isFakeFullscreen = true;
+                }
+            } else {
+                try {
+                    document.exitFullscreen();
+                } catch (e) {
+                    elem.classList.remove('fake-fullscreen');
+                    isFakeFullscreen = false;
+                }
+            }
+        }
+
+        function toggleSidebar() { document.getElementById('side-menu').classList.toggle('collapsed'); }
+
+        function getPositions() {
+            const pos = [];
+            let cols = 2;
+            
+            if (difficulty === 'Easy Demon') cols = 5;
+            else if (keyCount > 50) cols = 10;
+            else if (keyCount > 20) cols = 5;
+            else if (keyCount > 10) cols = 4;
+            
+            const rows = Math.ceil(keyCount / cols);
+            const spacingX = keyCount > 30 ? 7 : 16; 
+            const spacingY = keyCount > 30 ? 7 : 18;
+            
+            const isRightMode = ['Auto', 'Easy', 'Normal', 'Easy Demon'].includes(difficulty);
+            const startXBase = isRightMode ? 78 : 50;
+            
+            const startX = startXBase - ((cols - 1) * spacingX / 2);
+            const startY = 50 - ((rows - 1) * spacingY / 2);
+
+            for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                    if (pos.length < keyCount) {
+                        pos.push({ left: startX + (c * spacingX), top: startY + (r * spacingY) });
+                    }
+                }
+            }
+            return pos.map(p => ({ left: `${p.left}%`, top: `${p.top}%` }));
+        }
+
+        function setDifficulty(mode) {
+            if (btn.disabled && !opAdminActive) return;
+            difficulty = mode;
+            document.querySelectorAll('.diff-option').forEach(el => el.classList.remove('active'));
+            document.getElementById('opt-' + mode).classList.add('active');
+            
+            diffDisplay.src = diffIcons[mode];
+            sandboxPanel.style.display = (mode === 'Sandbox') ? 'flex' : 'none';
+            
+            shuffleSpeed = 300;
+
+            if (mode === 'Ultimate Demon') { keyCount = 100; targetKeyCount = 8; }
+            else if (mode === 'Extreme Demon') { keyCount = 30; targetKeyCount = 5; }
+            else if (mode === 'Easy Demon') { keyCount = 15; targetKeyCount = 1; }
+            else if (mode === 'Normal') { keyCount = 8; targetKeyCount = 1; }
+            else if (mode === 'Easy') { keyCount = 4; targetKeyCount = 1; }
+            else if (mode === 'Auto') { keyCount = 1; targetKeyCount = 1; shuffleSpeed = 800; }
+            else if (mode === 'Sandbox') { updateSandboxSettings(); return; }
+            
+            updateUI();
+        }
+
+        function updateSandboxSettings() {
+            keyCount = parseInt(document.getElementById('key-slider').value);
+            targetKeyCount = parseInt(document.getElementById('target-slider').value);
+            shuffleSpeed = parseInt(document.getElementById('speed-slider').value);
+            document.getElementById('key-val').textContent = keyCount;
+            document.getElementById('target-val').textContent = targetKeyCount;
+            document.getElementById('speed-val').textContent = shuffleSpeed + 'ms';
+            updateUI();
+        }
+
+        function updateUI() {
+            keys.forEach(k => k.remove());
+            keys = [];
+            const pos = getPositions();
+            const iconKeys = Object.keys(diffIcons);
+            
+            for (let i=0; i<keyCount; i++) {
+                const container = document.createElement('div');
+                container.className = `key-container`;
+                if (keyCount > 50) container.classList.add('micro');
+                else if (keyCount > 20) container.classList.add('mini');
+                
+                const img = document.createElement('img');
+                
+                // Keys randomly choose any difficulty icon in Troll Mode
+                if (isTrollMode) {
+                    const randomDifficultyName = iconKeys[Math.floor(Math.random() * iconKeys.length)];
+                    img.src = diffIcons[randomDifficultyName];
+                } else {
+                    img.src = keyBaseUrl + defaultKey;
+                }
+                
+                img.className = 'key-img';
+                
+                container.appendChild(img);
+                container.style.left = pos[i].left;
+                container.style.top = pos[i].top;
+                container.onclick = () => handleSelect(container);
+                
+                wrapper.appendChild(container);
+                keys.push(container);
+            }
+        }
+
+        function startSequence() {
+            btn.disabled = true;
+            finishTriggered = false;
+            rotationTriggered = false;
+            middleRotationTriggered = false;
+            middleRotationReset = false;
+            targetKeys = [];
+            foundCount = 0;
+            rotationAngle = 0;
+
+            if (forceTrollNext) {
+                isTrollMode = true;
+                forceTrollNext = false;
+                document.getElementById('force-troll-status-admin').textContent = 'OFF';
+            } else {
+                isTrollMode = !opAdminActive && (Math.random() < 0.10);
+            }
+            
+            statusText.textContent = isTrollMode ? "??? TROLL MODE ACTIVE ???" : "FOCUS...";
+            
+            isGhostRound = !opAdminActive && (forceGhostNext || (ghostModeActive && Math.random() < 0.05));
+            if (forceGhostNext) forceGhostNext = false;
+
+            // SAFEGUARD: Guarantee Troll Mode respects the selected difficulty's standard key count (e.g. Normal = 8 keys)
+            if (isTrollMode) {
+                if (difficulty === 'Ultimate Demon') { keyCount = 100; targetKeyCount = 8; }
+                else if (difficulty === 'Extreme Demon') { keyCount = 30; targetKeyCount = 5; }
+                else if (difficulty === 'Easy Demon') { keyCount = 15; targetKeyCount = 1; }
+                else if (difficulty === 'Normal') { keyCount = 8; targetKeyCount = 1; }
+                else if (difficulty === 'Easy') { keyCount = 4; targetKeyCount = 1; }
+                else if (difficulty === 'Auto') { keyCount = 1; targetKeyCount = 1; }
+                else if (difficulty === 'Sandbox') {
+                    keyCount = parseInt(document.getElementById('key-slider').value);
+                    targetKeyCount = parseInt(document.getElementById('target-slider').value);
+                }
+            }
+
+            const standardUrl = 'https://raw.githubusercontent.com/etherealxx/limbo-godot/master/assets/musics/isolation_keypart_cut.mp3';
+            const trollUrl = 'https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/harmonicia-clutterfunk-made-with-Voicemod%20(mp3cut.net)%20(1).mp3';
+
+            audio = new Audio();
+            audio.src = isTrollMode ? trollUrl : standardUrl;
+            audio.load();
+
+            audio.ontimeupdate = () => { 
+                if (difficulty !== 'Ultimate Demon' && !rotationTriggered && audio.currentTime >= 6.0 && audio.currentTime < 8.0) {
+                    rotationTriggered = true;
+                    keys.forEach(k => {
+                        const img = k.querySelector('.key-img');
+                        img.style.transform = 'rotate(360deg)';
+                    });
+                }
+                if (difficulty !== 'Ultimate Demon' && !middleRotationTriggered && audio.currentTime >= 8.0 && audio.currentTime < 10.0) {
+                    middleRotationTriggered = true;
+                    keys.forEach(k => {
+                        const img = k.querySelector('.key-img');
+                        img.style.transform = 'rotate(180deg)';
+                    });
+                }
+                if (difficulty !== 'Ultimate Demon' && !middleRotationReset && audio.currentTime >= 10.0 && audio.currentTime < 14.2) {
+                    middleRotationReset = true;
+                    keys.forEach(k => {
+                        const img = k.querySelector('.key-img');
+                        img.style.transform = 'rotate(0deg)';
+                    });
+                }
+                if (!finishTriggered && audio.currentTime >= 14.2) {
+                    finishTriggered = true;
+                    startOneByOneFormation();
+                }
+            };
+
+            audio.currentTime = 0;
+            audio.play().catch(err => console.warn(err));
+
+            audio.onerror = () => {
+                if (audio.src !== standardUrl) {
+                    audio.src = standardUrl;
+                    audio.load();
+                    audio.play().catch(e => console.warn(e));
+                }
+            };
+
+            if (!failSfx) {
+                failSfx = new Audio('https://raw.githubusercontent.com/Brettlimbo/Name-lombo/main/achievement-geometry-dash.mp3');
+            }
+            
+            updateUI();
+
+            keys.forEach(k => {
+                k.classList.remove('glow-target', 'correct', 'wrong', 'hidden-ghost', 'giant-key');
+                const img = k.querySelector('.key-img');
+                img.style.filter = "brightness(1.2)"; 
+                img.style.transform = 'rotate(0deg)';
+                k.style.pointerEvents = 'none';
+                k.style.transition = `left ${shuffleSpeed/1000}s ease-in-out, top ${shuffleSpeed/1000}s ease-in-out, opacity 0.3s ease`;
+            });
+
+            bgVideo.pause();
+            bgVideo.currentTime = 0;
+            setTimeout(() => { if (!audio.paused) bgVideo.play(); }, 5000);
+
+            setTimeout(() => {
+                let pool = [...keys];
+                for(let i=0; i<Math.min(targetKeyCount, keys.length); i++) {
+                    const sel = pool.splice(Math.floor(Math.random()*pool.length), 1)[0];
+                    targetKeys.push(sel);
+                    sel.classList.add('glow-target');
+                }
+                
+                setTimeout(() => {
+                    targetKeys.forEach(t => t.classList.remove('glow-target'));
+                    if (isGhostRound) keys.forEach(k => k.classList.add('hidden-ghost'));
+                    
+                    // --- OP ADMIN AND TROLL SHUFFLE TRIGGERS ---
+                    if (opAdminActive || isTrollMode) {
+                        startFloodingFaces();
+                        startIdiotSpamming();
+                        
+                        if (opAdminActive && keys.length > 0) {
+                            const randomKeyIndex = Math.floor(Math.random() * keys.length);
+                            keys[randomKeyIndex].classList.add('giant-key');
+                        }
+                    }
+
+                    shuffleInterval = setInterval(shuffle, shuffleSpeed);
+                }, 2000);
+            }, 3000);
+        }
+
+        function shuffle() {
+            const pos = getPositions();
+            let idxs = Array.from({length: pos.length}, (_, i) => i);
+            keys.forEach(k => {
+                const pick = idxs.splice(Math.floor(Math.random()*idxs.length), 1)[0];
+                k.style.left = pos[pick].left;
+                k.style.top = pos[pick].top;
+            });
+        }
+
+        function startOneByOneFormation() {
+            clearInterval(shuffleInterval);
+            
+            stopFloodingFaces();
+            stopIdiotSpamming();
+
+            statusText.textContent = "PICK THE KEYS!";
+            const fixedRadius = 38;
+            const staggerDelay = keyCount > 30 ? 30 : 150; 
+            
+            keys.forEach((k, i) => {
+                setTimeout(() => {
+                    k.classList.remove('hidden-ghost');
+                    const color = glowColors[i % glowColors.length];
+                    const img = k.querySelector('.key-img');
+                    img.style.filter = `brightness(2) drop-shadow(0 0 10px ${color})`;
+                    k.style.transition = `left 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275), top 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275)`;
+                    updateKeyInCircle(k, i, rotationAngle, fixedRadius);
+                }, i * staggerDelay);
+            });
+
+            setTimeout(() => {
+                gameActive = true;
+                keys.forEach(k => k.style.pointerEvents = 'auto');
+                rotationInterval = setInterval(() => {
+                    rotationAngle += 0.015; 
+                    keys.forEach((k, i) => updateKeyInCircle(k, i, rotationAngle, fixedRadius));
+                }, 20); 
+
+                if (difficulty === 'Auto') {
+                    setTimeout(() => {
+                        targetKeys.forEach(t => handleSelect(t));
+                    }, 500);
+                }
+            }, (keys.length * staggerDelay) + 200);
+        }
+
+        function updateKeyInCircle(k, index, offset, radius) {
+            const angle = ((index / keys.length) * Math.PI * 2) + offset;
+            const x = 50 + radius * Math.cos(angle);
+            const y = 50 + radius * Math.sin(angle);
+            k.style.left = `${x}%`;
+            k.style.top = `${y}%`;
+        }
+
+        function handleSelect(k) {
+            if (!gameActive) return;
+            if (targetKeys.includes(k)) {
+                if (k.classList.contains('correct')) return;
+                k.classList.add('correct');
+                foundCount++;
+                if (foundCount === targetKeys.length) end(true);
+                else statusText.textContent = `(${foundCount}/${targetKeys.length}) KEEP FOCUSING!`;
+            } else {
+                k.classList.add('wrong');
+                targetKeys.forEach(t => t.classList.add('correct'));
+                end(false);
+            }
+        }
+
+        function end(win) {
+            gameActive = false;
+            clearInterval(rotationInterval);
+            
+            stopFloodingFaces();
+            stopIdiotSpamming();
+
+            if (!win) {
+                audio.pause();
+                statusText.textContent = "LOST FOCUS!";
+                achievementPopup.classList.add('show');
+                if (failSfx) failSfx.play();
+            } else { 
+                statusText.textContent = "YOU FOCUSED!!!"; 
+            }
+            setTimeout(() => {
+                btn.disabled = false;
+                achievementPopup.classList.remove('show');
+                isTrollMode = false;
+                updateUI();
+            }, 4000);
+        }
+
+        window.onload = updateUI;
+    </script>
+</body>
+</html>
